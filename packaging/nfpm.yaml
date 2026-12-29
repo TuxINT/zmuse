@@ -1,0 +1,34 @@
+name: zmuse
+arch: ${GOARCH}
+platform: linux
+version: ${VERSION}
+section: sound
+priority: optional
+maintainer: yuanjing <yuanjing@yuanjing.art>
+description: Low-footprint local Hi-Fi music player for Linux (Rust / ratatui TUI / ALSA)
+homepage: https://github.com/TuxINT/zmuse
+license: GPL-3.0-only
+contents:
+  - src: target/release/zmuse
+    dst: /usr/bin/zmuse
+  - src: LICENSE
+    dst: /usr/share/licenses/zmuse/LICENSE
+  - src: README.md
+    dst: /usr/share/doc/zmuse/README.md
+  - src: docs/CONFIG.md
+    dst: /usr/share/doc/zmuse/CONFIG.md
+
+# 与 PKGBUILD 的 depends 对齐；0.2 只需要 ALSA 运行库（无 mpv / node 依赖）
+overrides:
+  deb:
+    depends:
+      - libc6
+      - libasound2
+  rpm:
+    depends:
+      - glibc
+      - alsa-lib
+  archlinux:
+    depends:
+      - gcc-libs
+      - alsa-lib

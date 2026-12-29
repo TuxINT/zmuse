@@ -1,0 +1,4 @@
+   Compiling zmuse v0.2.0 (/home/yuanjing/Projects/zmusic)
+    Finished `release` profile [optimized] target(s) in 4.51s
+     Running `target/release/examples/ui_bench`
+120x40 render: median 238.0 us/frame (trials: 237.8, 237.9, 238.0, 238.1, 250.0)

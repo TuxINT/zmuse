@@ -1,0 +1,14 @@
+# zmuse 的 alpm 钩子（PKGBUILD 里 install=zmuse.install）。
+post_install() {
+  cat <<'MSG'
+==> zmuse 0.2 是本地曲库 Hi-Fi 播放器（TUI + ALSA 直出），不再依赖 mpv / node。
+    · 配置：~/.config/zmuse/config.toml（music_dir / volume / shuffle / repeat / theme / audio_device）
+    · 运行后按 ? 查看由键位表自动生成的帮助；zmuse help 查看控制命令
+    · 想要独占 / 位完美输出：把 audio_device 设为 "hw:CARD=...,DEV=0"
+    · 旧的 0.1.x 在线源配置（ncm-api / meting 侧车）在 0.2 中不再使用
+MSG
+}
+
+post_upgrade() {
+  post_install
+}
