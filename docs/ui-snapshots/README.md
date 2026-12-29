@@ -23,9 +23,9 @@
   `体积/循环` 用 `❯` 焦点行 + 右侧值 chip；主题用带说明的选项行；完成页按 schema 汇总。
 - **TERM=dumb**：`Capability::detect_with` 现在把 `TERM=dumb` 识别为 `Mono`（不输出颜色）。
 - **兼容性**：现有 180 个测试全部原样通过（没有删测试、没有改断言；golden 文件按新视觉重生成）；
-  新增 2 个 theme 测试（OOBE 对比度/Mono 无颜色）与 5 个 `tests/onboarding_narrow.rs`
+  新增 2 个 theme 测试（OOBE 对比度/Mono 无颜色）、5 个 `tests/onboarding_narrow.rs`
   （60 列全部步骤 ×4 能力 ×2 配色、60 列错误/完成页、颜色降级链、dumb 检测、Miyu token
-  进度/图/`❯`/`▏`），共 **188** 个测试通过。
+  进度/图/`❯`/`▏`）与 1 个 player ALSA 错误恢复单测（负 errno / EBADFD 说明），共 **188** 个测试通过。
 - **旧快照备份**：`before-miyu-oobe/` 保存了本轮之前的 3 份 onboarding golden 文本
   （旧版边框式向导：欢迎、目录报错、音量）；`after/` 重生成后为 17 个界面 × 3 尺寸 × 5
   主题/能力组合 = 255 份（新增 `onboarding_audio` / `onboarding_appearance`，覆盖全部 7 步）。

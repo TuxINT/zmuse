@@ -31,7 +31,8 @@
   3 个 onboarding golden 因视觉重设计重新生成，旧文件备份在 `docs/ui-snapshots/before-miyu-oobe/`）。
 - 新增测试：`src/ui/theme.rs` 2 个（OOBE 对比度/降级到 Mono、行/地面 token）；`tests/onboarding_narrow.rs`
   5 个（60×20 全 7 步 ×4 能力 ×2 配色不溢出且步骤名完整；60 列错误/完成页可见；Mono/16/256/TrueColor
-  颜色链；`TERM=dumb` 检测；Miyu 标记/进度/左图显隐/`❯`/`▏`）。
+  颜色链；`TERM=dumb` 检测；Miyu 标记/进度/左图显隐/`❯`/`▏`）；`src/player/mod.rs` 1 个
+  ALSA 写入错误恢复单测（负 errno 约定与 EBADFD/EPIPE 可读说明）。
 - 快照：`docs/ui-snapshots/after/` 共 255 份（7 个 onboarding 步骤 × 3 尺寸 × 5 主题组合）；
   旧版向导的 3 份 golden 文本备份在 `before-miyu-oobe/`。
 - 真实启动（`~/.local/bin/zmuse`，sha256 `6ebf810f…`，niri + kitty）：
