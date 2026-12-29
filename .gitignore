@@ -1,5 +1,6 @@
 # Rust 构建产物
 /target/
+/dist/
 **/*.rs.bk
 *.pdb
 
@@ -9,6 +10,10 @@
 /cache/
 /downloads/
 *.log
+.env
+.env.*
+*.pem
+*.key
 
 # 编辑器/系统
 .idea/

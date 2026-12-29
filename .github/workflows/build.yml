@@ -33,10 +33,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build deps (native-tls -> openssl-sys)
+      - name: Build deps (alsa-sys -> pkg-config + libasound)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends pkg-config libssl-dev
+          sudo apt-get install -y --no-install-recommends pkg-config libasound2-dev
 
       - name: Rust toolchain
         uses: dtolnay/rust-toolchain@stable

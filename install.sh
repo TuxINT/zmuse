@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# 安装 zmuse 到本机
-#   - 编译 release 版本
-#   - 安装 zmuse 命令到 ~/.local/bin (每次启动自动更新 API)
-#   - 安装桌面启动器
+# 安装 zmuse 到本机：编译 release、装启动器到 ~/.local/bin、装桌面入口。
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -16,7 +13,6 @@ echo "==> 安装 zmuse 命令 -> $BIN_DIR/zmuse"
 mkdir -p "$BIN_DIR"
 cat > "$BIN_DIR/zmuse" <<EOF
 #!/usr/bin/env bash
-# zmuse 启动器: 每次启动自动更新 API 服务并运行播放器
 exec "$PROJECT_DIR/run.sh" "\$@"
 EOF
 chmod +x "$BIN_DIR/zmuse"
@@ -26,14 +22,14 @@ mkdir -p "$APP_DIR"
 cat > "$APP_DIR/zmuse.desktop" <<EOF
 [Desktop Entry]
 Name=zmuse
-Name[zh_CN]=zmuse 网易云音乐
-Comment=NetEase Cloud Music terminal player
-Comment[zh_CN]=网易云音乐终端播放器
+Name[zh_CN]=zmuse 本地音乐播放器
+Comment=Low-footprint local Hi-Fi music player (TUI + ALSA)
+Comment[zh_CN]=低占用本地 Hi-Fi 音乐播放器（终端界面 + ALSA 直出）
 Exec=$BIN_DIR/zmuse
 Terminal=true
 Type=Application
 Categories=AudioVideo;Audio;Player;Music;
-Keywords=music;netease;neteasemusic;
+Keywords=music;local;flac;alsa;hifi;
 EOF
 
 echo "==> 完成"
