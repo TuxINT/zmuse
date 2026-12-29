@@ -14,14 +14,14 @@ license=('GPL-3.0-only')
 depends=('gcc-libs' 'alsa-lib')
 makedepends=('cargo' 'rust' 'pkgconf')
 
-# 源码固定到 GitLab 上已推送的 v0.2.0 合并提交归档（tag v0.2.0 -> 640162d）。
+# 源码固定到 GitLab 上 0.2.0 干净历史的源码提交（v0.2.0 tag 的父提交）。
 # 发新版时把 _commit 换成已推送的 commit，并重算 sha256sums：
 #   curl -sSfL "$url/-/archive/$_commit/$_srcdir.tar.gz" | sha256sum
 # 归档顶层目录名是 <项目路径>-<commit>，项目路径是 zmusic，所以用 _srcdir。
-_commit=640162dbe651b4649d32a3f57cbd0fc2c9cf1b7c
+_commit=00066bd8466febf39a33ed6998f32f43b01e9913
 _srcdir="zmusic-$_commit"
 source=("$_srcdir.tar.gz::$url/-/archive/$_commit/$_srcdir.tar.gz")
-sha256sums=('ae252fbf6e29815e5c35419149c08fb0927a348bcee7c2d4278da19cc2b4d3f8')
+sha256sums=('d871dadca2db1ceea9a29881450bf2ff2c647d971bb5a5788ad5c13337af4edb')
 
 build() {
   cd "$srcdir/$_srcdir"
