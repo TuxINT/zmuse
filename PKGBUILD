@@ -16,11 +16,11 @@ makedepends=('cargo' 'rust' 'pkgconf')
 
 # 源码固定到 GitLab 上 0.3.0 的源码提交（tag v0.3.0 指向上层 PKGBUILD 固定提交）。
 # 归档顶层目录名是 <项目名>-<commit>（私有 GitLab 归档需带 PRIVATE-TOKEN 获取；
-# scripts/release.sh 用本地 git archive 等价替换，不依赖线上归档权限）。
-_commit=00066bd8466febf39a33ed6998f32f43b01e9913
+# scripts/release.sh 用 homeserver 预编译二进制打包，不依赖线上归档权限）。
+_commit=3096583b050246fdc8066de40237fc06e214b6c3
 _srcdir="zmuse-$_commit"
 source=("$_srcdir.tar.gz::$url/-/archive/$_commit/$_srcdir.tar.gz")
-sha256sums=('d871dadca2db1ceea9a29881450bf2ff2c647d971bb5a5788ad5c13337af4edb')
+sha256sums=('02a1f1c873a25e68672c09af89cb5cb847c87c88db8a83a5399b7db89e6eed3c')
 
 build() {
   cd "$srcdir/$_srcdir"
