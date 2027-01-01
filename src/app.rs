@@ -10,7 +10,7 @@ use crate::{
     storage,
     ui::{self, theme::Palette, tui::TuiTerminal},
 };
-use crossterm::event::{self, Event, KeyEventKind};
+use crossterm::event::{self, Event, KeyEventKind, MouseEventKind};
 use std::{
     error::Error,
     path::PathBuf,
@@ -108,6 +108,15 @@ fn run_tui(dir_override: Option<&str>) -> Result<(), Box<dyn Error>> {
                         break;
                     }
                 }
+                // Mouse wheel is folded into the same Up/Down actions as the
+                // keyboard, so lists/overlays scroll identically.
+                Ok(Event::Mouse(mouse)) => {
+                    if let Some(key) = wheel_key(mouse.kind) {
+                        if input_tx.send(LoopEvent::Key(key)).is_err() {
+                            break;
+                        }
+                    }
+                }
                 Ok(_) => {}
                 Err(_) => break,
             }
@@ -156,19 +165,8 @@ fn engine_loop(
         if state.quit {
             break;
         }
-        match rx.recv_timeout(TICK) {
-            Ok(event) => {
-                if engine::process_event(state, runtime, event) {
-                    needs_draw = true;
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => {
-                if engine::poll_player(state, runtime, &mut last_finished) {
-                    needs_draw = true;
-                }
-            }
-            Err(RecvTimeoutError::Disconnected) => break,
-        }
+        // Paint before blocking for the next event: the first frame lands as
+        // soon as setup finishes instead of waiting one 200 ms tick.
         if let Some(term) = terminal.as_deref_mut() {
             if needs_draw {
                 let palette = Palette::from_name(&state.theme_name());
@@ -186,8 +184,31 @@ fn engine_loop(
                 needs_draw = state.playback.playing;
             }
         }
+        match rx.recv_timeout(TICK) {
+            Ok(event) => {
+                if engine::process_event(state, runtime, event) {
+                    needs_draw = true;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                if engine::poll_player(state, runtime, &mut last_finished) {
+                    needs_draw = true;
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
     }
     Ok(())
+}
+
+/// Map a terminal mouse wheel notch to the same semantic key as the keyboard
+/// (wheel up = ↑, wheel down = ↓), so every list/overlay scrolls identically.
+fn wheel_key(kind: MouseEventKind) -> Option<Key> {
+    match kind {
+        MouseEventKind::ScrollUp => Some(Key::Up),
+        MouseEventKind::ScrollDown => Some(Key::Down),
+        _ => None,
+    }
 }
 
 fn print_help() {
@@ -219,4 +240,17 @@ fn print_help() {
 按键：运行后按 ? 查看由键位表自动生成的帮助",
         env!("CARGO_PKG_VERSION")
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mouse_wheel_maps_to_the_keyboard_scroll_keys() {
+        assert_eq!(wheel_key(MouseEventKind::ScrollUp), Some(Key::Up));
+        assert_eq!(wheel_key(MouseEventKind::ScrollDown), Some(Key::Down));
+        assert_eq!(wheel_key(MouseEventKind::Moved), None);
+        assert_eq!(wheel_key(MouseEventKind::ScrollLeft), None);
+    }
 }

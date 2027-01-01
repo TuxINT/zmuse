@@ -79,6 +79,11 @@ backup_target() {
     local dest="$1"
     [ -e "$dest" ] || return 0
     if [ "$BACKUP" = 1 ]; then
+        # 重复安装同一构建时不产生多余备份，保证脚本真正幂等。
+        if [ -f "$dest" ] && [ "$(sha256sum "$dest" | awk '{print $1}')" = "$BUILT_SHA" ]; then
+            echo "    已是同一构建（sha256 一致），无需备份：$dest"
+            return 0
+        fi
         local ts
         ts="$(date +%Y%m%d-%H%M%S)"
         cp -a "$dest" "$dest.bak-pre-$EXPECTED_VERSION-$ts"
@@ -108,6 +113,10 @@ Categories=AudioVideo;Audio;Player;Music;
 Keywords=music;local;flac;alsa;hifi;
 EOF
     echo "==> 已写入桌面入口：$DESKTOP"
+    if command -v desktop-file-validate >/dev/null 2>&1; then
+        desktop-file-validate "$DESKTOP" || { echo "    !! 桌面入口未通过 desktop-file-validate：$DESKTOP" >&2; exit 1; }
+        echo "    desktop-file-validate：通过"
+    fi
 }
 
 install_system_bin() {
@@ -233,6 +242,56 @@ PY
             exit 1
         fi
         echo "    daemon 起停正常；配置写入：$TMP/config/zmuse/config.toml"
+
+        # TUI 首屏自检：用伪终端启动已安装二进制，确认真的画出界面并能按键退出。
+        echo "==> TUI 首屏自检（伪终端 120x40）"
+        python3 - "$SMOKE_BIN" "$TMP/config" "$TMP/music" <<'PYTUI'
+import fcntl, os, pty, re, select, struct, subprocess, sys, termios, time
+binp, cfg, music = sys.argv[1:4]
+master, slave = pty.openpty()
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+env = dict(os.environ, XDG_CONFIG_HOME=cfg, TERM="xterm-256color", COLORTERM="truecolor")
+p = subprocess.Popen([binp, "tui", music], stdin=slave, stdout=slave, stderr=slave,
+                     env=env, close_fds=True)
+os.close(slave)
+buf = b""
+deadline = time.time() + 5
+while time.time() < deadline:
+    r, _, _ = select.select([master], [], [], 0.05)
+    if r:
+        try:
+            chunk = os.read(master, 65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        buf += chunk
+        # ratatui 用光标定位序列绘制单元格，先剥掉 ANSI 序列再检查文字。
+        plain = re.sub(rb"\x1b\[[0-9;?]*[ -/]*[@-~]", b"", buf).decode("utf-8", "ignore")
+        if "zmuse" in plain and "歌曲" in plain and "▸" in plain and "正在播放" in plain:
+            break
+plain = re.sub(rb"\x1b\[[0-9;?]*[ -/]*[@-~]", b"", buf).decode("utf-8", "ignore")
+if not ("zmuse" in plain and "歌曲" in plain and "▸" in plain and "正在播放" in plain):
+    p.kill()
+    print("    !! TUI 首屏自检失败：未看到 zmuse/歌曲/焦点标记/正在播放", file=sys.stderr)
+    sys.exit(1)
+try:
+    os.write(master, b"q")
+except OSError:
+    pass
+try:
+    rc = p.wait(timeout=2)
+except Exception:
+    p.kill()
+    print("    !! TUI 未能在 q 后退出", file=sys.stderr)
+    sys.exit(1)
+os.close(master)
+if rc != 0:
+    print(f"    !! TUI 退出码非 0：{rc}", file=sys.stderr)
+    sys.exit(1)
+print("    TUI 首屏渲染正常，按键退出正常")
+PYTUI
+
         cleanup_smoke
         trap - EXIT
     else

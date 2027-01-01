@@ -17,7 +17,7 @@ pub struct Settings {
     pub volume: u8,
     pub shuffle: bool,
     pub repeat: Repeat,
-    /// "dark" | "light" | "mono"
+    /// "dark" | "light" | "contrast" | "mono"
     pub theme: String,
     /// ALSA PCM name ("default" or e.g. "hw:CARD=DAC,DEV=0").
     pub audio_device: String,
@@ -52,7 +52,7 @@ impl Settings {
     }
 }
 
-pub const THEMES: [&str; 3] = ["dark", "light", "mono"];
+pub const THEMES: [&str; 4] = ["dark", "light", "contrast", "mono"];
 
 /// Next/previous theme name, wrapping. Unknown names start from the first theme.
 pub fn step_theme(name: &str, delta: i32) -> String {
@@ -204,7 +204,8 @@ mod tests {
     #[test]
     fn theme_stepping_wraps_both_ways() {
         assert_eq!(step_theme("dark", 1), "light");
-        assert_eq!(step_theme("light", 1), "mono");
+        assert_eq!(step_theme("light", 1), "contrast");
+        assert_eq!(step_theme("contrast", 1), "mono");
         assert_eq!(step_theme("mono", 1), "dark");
         assert_eq!(step_theme("dark", -1), "mono");
         assert_eq!(step_theme("unknown", 1), "light");

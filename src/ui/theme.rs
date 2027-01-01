@@ -13,14 +13,52 @@ use ratatui::style::{Color, Modifier, Style};
 
 /// Layout / spacing tokens (kept here so every surface uses the same numbers).
 pub const SIDEBAR_WIDTH: u16 = 20;
-/// Below this terminal width the sidebar collapses and the main panel takes
-/// the full width (information is never dropped, only the nav column hides).
+/// Below this terminal width the header shows only the active navigation tab
+/// (information is never dropped, the other tabs stay one number key away).
 pub const SIDEBAR_MIN_WIDTH: u16 = 100;
+/// Below this width the header tab strip collapses to the active tab; wide
+/// terminals show the full `曲库` tab strip.
+pub const FULL_TABS_MIN_WIDTH: u16 = 110;
+/// Responsive "now playing" side pane: shown on library pages when the
+/// terminal is at least this wide; 42 columns wide (1-column gutter).
+pub const NOW_PANE_MIN_WIDTH: u16 = 120;
+pub const NOW_PANE_WIDTH: u16 = 42;
+/// Height of the mirrored spectrum visualiser (detail page / side pane).
+pub const SPECTRUM_ROWS_DETAIL: u16 = 5;
+pub const SPECTRUM_ROWS_PANE: u16 = 5;
 /// Spacing scale: 0 / 1 / 2 / 3 cells.
 pub const SPACE_0: usize = 0;
 pub const SPACE_1: usize = 1;
 pub const SPACE_2: usize = 2;
 pub const SPACE_3: usize = 3;
+
+/// Shell chrome heights: header = brand/tabs/status, deck = persistent
+/// now-playing band (title/meta + progress), footer = key hints.
+pub const HEADER_HEIGHT: u16 = 1;
+pub const DECK_HEIGHT: u16 = 2;
+pub const FOOTER_HEIGHT: u16 = 1;
+
+/// Focus ring glyph placed before a focused panel's title. Tokens like this
+/// live in the theme so every focused surface uses the same visual language.
+pub const FOCUS_MARK: &str = "▸";
+/// Selection indicator placed at the start of the focused row in lists.
+pub const SELECT_MARK: &str = "▎";
+/// Caret at the end of an active text input.
+pub const INPUT_CARET: &str = "▌";
+
+/// Shared component measurements (single source for columns and gaps).
+pub mod metrics {
+    pub const MARKER_W: u16 = 2;
+    pub const FAV_W: u16 = 1;
+    pub const INDEX_W: u16 = 3;
+    pub const DURATION_W: u16 = 5;
+    pub const COL_GAP: u16 = 2;
+    /// Fixed overhead budget of a track table row: marker + favourite +
+    /// index + duration columns plus six inter-column gaps of COL_GAP.
+    pub const TRACK_FIXED_W: usize = 1 + 1 + 3 + 5 + 6 * COL_GAP as usize;
+    /// Lyrics keep this many lines of context above the current line.
+    pub const LYRICS_LEAD: usize = 2;
+}
 
 /// First-run stage metrics (same proportions as Miyu's OOBE: a centred
 /// content column, a decorative figure column on wide terminals that drops
@@ -71,6 +109,9 @@ pub const MARKS: Marks = Marks {
 pub enum Palette {
     Dark,
     Light,
+    /// High-contrast palette: pure black ground, white body text and a
+    /// saturated yellow accent. Meets WCAG AAA (>= 7:1) for body text.
+    Contrast,
     Mono,
 }
 
@@ -141,28 +182,28 @@ pub struct Tokens {
 }
 
 pub const DARK_TOKENS: Tokens = Tokens {
-    bg: (11, 13, 18),
-    panel: (17, 20, 28),
-    panel_alt: (23, 27, 38),
-    border: (96, 106, 128),
-    text: (230, 234, 242),
+    bg: (8, 14, 17),
+    panel: (13, 22, 26),
+    panel_alt: (18, 31, 35),
+    border: (78, 112, 118),
+    text: (226, 240, 240),
     strong: (255, 255, 255),
-    muted: (160, 170, 190),
-    subtle: (135, 146, 168),
-    accent: (182, 156, 255),
-    highlight_bg: (37, 43, 59),
-    selected_fg: (255, 255, 255),
-    playing: (94, 234, 212),
-    heart: (244, 114, 182),
-    warn: (251, 191, 36),
-    error: (248, 113, 113),
-    chip_bg: (30, 36, 52),
-    progress_rest: (69, 79, 99),
-    badge_bg: (182, 156, 255),
-    badge_fg: (11, 13, 18),
-    row_focus_bg: (37, 43, 59),
-    row_dim_bg: (23, 27, 38),
-    shade: (23, 27, 38),
+    muted: (154, 180, 182),
+    subtle: (118, 148, 152),
+    accent: (111, 227, 208),
+    highlight_bg: (26, 68, 72),
+    selected_fg: (240, 255, 252),
+    playing: (255, 209, 102),
+    heart: (255, 143, 190),
+    warn: (255, 209, 102),
+    error: (255, 123, 123),
+    chip_bg: (22, 42, 46),
+    progress_rest: (58, 88, 92),
+    badge_bg: (111, 227, 208),
+    badge_fg: (8, 14, 17),
+    row_focus_bg: (26, 68, 72),
+    row_dim_bg: (20, 36, 40),
+    shade: (16, 28, 32),
 };
 
 pub const LIGHT_TOKENS: Tokens = Tokens {
@@ -188,6 +229,33 @@ pub const LIGHT_TOKENS: Tokens = Tokens {
     row_focus_bg: (224, 231, 255),
     row_dim_bg: (238, 241, 248),
     shade: (238, 241, 248),
+};
+
+/// High-contrast palette (black background / white text / yellow accent).
+/// Body text is >= 15:1 against the ground; muted/subtle stay >= 12:1.
+pub const CONTRAST_TOKENS: Tokens = Tokens {
+    bg: (0, 0, 0),
+    panel: (0, 0, 0),
+    panel_alt: (24, 24, 24),
+    border: (255, 255, 255),
+    text: (255, 255, 255),
+    strong: (255, 255, 255),
+    muted: (238, 238, 238),
+    subtle: (225, 225, 225),
+    accent: (255, 221, 0),
+    highlight_bg: (0, 90, 200),
+    selected_fg: (255, 255, 255),
+    playing: (0, 255, 170),
+    heart: (255, 130, 205),
+    warn: (255, 221, 0),
+    error: (255, 100, 100),
+    chip_bg: (40, 40, 40),
+    progress_rest: (170, 170, 170),
+    badge_bg: (255, 221, 0),
+    badge_fg: (0, 0, 0),
+    row_focus_bg: (0, 90, 200),
+    row_dim_bg: (30, 30, 30),
+    shade: (30, 30, 30),
 };
 
 /// Miyu OOBE palette (Tokyo Night): used only by the first-run welcome
@@ -253,6 +321,7 @@ impl Palette {
     pub fn from_name(name: &str) -> Self {
         match name.trim().to_ascii_lowercase().as_str() {
             "light" => Self::Light,
+            "contrast" | "high-contrast" | "high_contrast" => Self::Contrast,
             "mono" => Self::Mono,
             _ => Self::Dark,
         }
@@ -262,6 +331,7 @@ impl Palette {
         match self {
             Self::Dark => "dark",
             Self::Light => "light",
+            Self::Contrast => "contrast",
             Self::Mono => "mono",
         }
     }
@@ -391,6 +461,7 @@ impl Theme {
     pub fn tokens(&self) -> &'static Tokens {
         match self.palette {
             Palette::Light => &LIGHT_TOKENS,
+            Palette::Contrast => &CONTRAST_TOKENS,
             _ => &DARK_TOKENS,
         }
     }
@@ -413,30 +484,53 @@ impl Theme {
         }
     }
 
-    fn fg(&self, dark: Rgb16, light: Rgb16, mono: Modifier) -> Style {
+    fn pick_color(
+        &self,
+        rgb: (u8, u8, u8),
+        ansi_dark: Color,
+        ansi_light: Color,
+        ansi_contrast: Color,
+    ) -> Color {
+        match self.capability {
+            Capability::TrueColor => Color::Rgb(rgb.0, rgb.1, rgb.2),
+            Capability::Ansi256 => ansi256(rgb),
+            Capability::Ansi16 | Capability::Mono => match self.palette {
+                Palette::Light => ansi_light,
+                Palette::Contrast => ansi_contrast,
+                _ => ansi_dark,
+            },
+        }
+    }
+
+    fn fg_style(
+        &self,
+        pick: fn(&Tokens) -> (u8, u8, u8),
+        ansi_dark: Color,
+        ansi_light: Color,
+        ansi_contrast: Color,
+        mono: Modifier,
+    ) -> Style {
         if self.is_mono() {
             return Style::default().add_modifier(mono);
         }
-        let rgb = if self.palette == Palette::Light {
-            light.0
-        } else {
-            dark.0
-        };
+        let rgb = pick(self.tokens());
         Style::default()
-            .fg(self.fg_color(rgb, dark.1, light.1))
+            .fg(self.pick_color(rgb, ansi_dark, ansi_light, ansi_contrast))
             .add_modifier(mono)
     }
 
-    fn bg(&self, dark: Rgb16, light: Rgb16) -> Style {
+    fn bg_style(
+        &self,
+        pick: fn(&Tokens) -> (u8, u8, u8),
+        ansi_dark: Color,
+        ansi_light: Color,
+        ansi_contrast: Color,
+    ) -> Style {
         if self.is_mono() {
             return Style::default();
         }
-        let rgb = if self.palette == Palette::Light {
-            light.0
-        } else {
-            dark.0
-        };
-        Style::default().bg(self.fg_color(rgb, dark.1, light.1))
+        let rgb = pick(self.tokens());
+        Style::default().bg(self.pick_color(rgb, ansi_dark, ansi_light, ansi_contrast))
     }
 
     fn combine(a: Style, b: Style) -> Style {
@@ -454,46 +548,43 @@ impl Theme {
     // ---- semantic surface / text / state tokens ----
 
     pub fn background(&self) -> Style {
-        self.bg(
-            Rgb16(DARK_TOKENS.bg, Color::Reset),
-            Rgb16(LIGHT_TOKENS.bg, Color::Reset),
-        )
+        self.bg_style(|t| t.bg, Color::Reset, Color::Reset, Color::Reset)
     }
 
     pub fn panel(&self) -> Style {
-        self.bg(
-            Rgb16(DARK_TOKENS.panel, Color::Reset),
-            Rgb16(LIGHT_TOKENS.panel, Color::Reset),
-        )
+        self.bg_style(|t| t.panel, Color::Reset, Color::Reset, Color::Reset)
     }
 
     pub fn panel_alt(&self) -> Style {
-        self.bg(
-            Rgb16(DARK_TOKENS.panel_alt, Color::Reset),
-            Rgb16(LIGHT_TOKENS.panel_alt, Color::Reset),
-        )
+        self.bg_style(|t| t.panel_alt, Color::Reset, Color::Reset, Color::Reset)
     }
 
     pub fn border(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.border, Color::DarkGray),
-            Rgb16(LIGHT_TOKENS.border, Color::Gray),
+        self.fg_style(
+            |t| t.border,
+            Color::DarkGray,
+            Color::Gray,
+            Color::White,
             Modifier::empty(),
         )
     }
 
     pub fn text(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.text, Color::White),
-            Rgb16(LIGHT_TOKENS.text, Color::Black),
+        self.fg_style(
+            |t| t.text,
+            Color::White,
+            Color::Black,
+            Color::White,
             Modifier::empty(),
         )
     }
 
     pub fn strong(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.strong, Color::White),
-            Rgb16(LIGHT_TOKENS.strong, Color::Black),
+        self.fg_style(
+            |t| t.strong,
+            Color::White,
+            Color::Black,
+            Color::White,
             Modifier::BOLD,
         )
     }
@@ -503,25 +594,31 @@ impl Theme {
     }
 
     pub fn muted(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.muted, Color::Gray),
-            Rgb16(LIGHT_TOKENS.muted, Color::DarkGray),
+        self.fg_style(
+            |t| t.muted,
+            Color::Gray,
+            Color::DarkGray,
+            Color::Gray,
             Modifier::empty(),
         )
     }
 
     pub fn subtle(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.subtle, Color::DarkGray),
-            Rgb16(LIGHT_TOKENS.subtle, Color::DarkGray),
+        self.fg_style(
+            |t| t.subtle,
+            Color::DarkGray,
+            Color::DarkGray,
+            Color::Gray,
             Modifier::DIM,
         )
     }
 
     pub fn accent(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.accent, Color::Magenta),
-            Rgb16(LIGHT_TOKENS.accent, Color::Blue),
+        self.fg_style(
+            |t| t.accent,
+            Color::Magenta,
+            Color::Blue,
+            Color::Yellow,
             Modifier::empty(),
         )
     }
@@ -534,22 +631,66 @@ impl Theme {
         self.accent_bold()
     }
 
+    /// Focus ring for a focused panel border.
+    pub fn focus_border(&self) -> Style {
+        self.accent()
+    }
+
+    /// Focus ring for a focused panel title.
+    pub fn focus_title(&self) -> Style {
+        self.accent_bold()
+    }
+
+    pub fn focus_glyph(&self) -> &'static str {
+        FOCUS_MARK
+    }
+
     pub fn selected(&self) -> Style {
         if self.is_mono() {
             return Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD);
         }
-        let (fg_rgb, fg_dark, fg_light) = if self.palette == Palette::Light {
-            (LIGHT_TOKENS.selected_fg, Color::White, Color::Black)
-        } else {
-            (DARK_TOKENS.selected_fg, Color::Black, Color::Black)
+        let (fg_rgb, fg_dark, fg_light, fg_contrast) = match self.palette {
+            Palette::Light => (
+                LIGHT_TOKENS.selected_fg,
+                Color::White,
+                Color::Black,
+                Color::Black,
+            ),
+            Palette::Contrast => (
+                CONTRAST_TOKENS.selected_fg,
+                Color::White,
+                Color::White,
+                Color::White,
+            ),
+            _ => (
+                DARK_TOKENS.selected_fg,
+                Color::Black,
+                Color::Black,
+                Color::Black,
+            ),
         };
-        let (bg_rgb, bg_dark, bg_light) = if self.palette == Palette::Light {
-            (LIGHT_TOKENS.highlight_bg, Color::Blue, Color::Blue)
-        } else {
-            (DARK_TOKENS.highlight_bg, Color::Blue, Color::Blue)
+        let (bg_rgb, bg_dark, bg_light, bg_contrast) = match self.palette {
+            Palette::Light => (
+                LIGHT_TOKENS.highlight_bg,
+                Color::Blue,
+                Color::Blue,
+                Color::Blue,
+            ),
+            Palette::Contrast => (
+                CONTRAST_TOKENS.highlight_bg,
+                Color::Blue,
+                Color::Blue,
+                Color::Blue,
+            ),
+            _ => (
+                DARK_TOKENS.highlight_bg,
+                Color::Blue,
+                Color::Blue,
+                Color::Blue,
+            ),
         };
-        let fg = self.fg_color(fg_rgb, fg_dark, fg_light);
-        let bg = self.fg_color(bg_rgb, bg_dark, bg_light);
+        let fg = self.pick_color(fg_rgb, fg_dark, fg_light, fg_contrast);
+        let bg = self.pick_color(bg_rgb, bg_dark, bg_light, bg_contrast);
         Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD)
     }
 
@@ -558,33 +699,41 @@ impl Theme {
     }
 
     pub fn playing(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.playing, Color::Green),
-            Rgb16(LIGHT_TOKENS.playing, Color::Green),
+        self.fg_style(
+            |t| t.playing,
+            Color::Green,
+            Color::Green,
+            Color::Green,
             Modifier::BOLD,
         )
     }
 
     pub fn heart(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.heart, Color::Magenta),
-            Rgb16(LIGHT_TOKENS.heart, Color::Magenta),
+        self.fg_style(
+            |t| t.heart,
+            Color::Magenta,
+            Color::Magenta,
+            Color::Magenta,
             Modifier::empty(),
         )
     }
 
     pub fn warn(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.warn, Color::Yellow),
-            Rgb16(LIGHT_TOKENS.warn, Color::Yellow),
+        self.fg_style(
+            |t| t.warn,
+            Color::Yellow,
+            Color::Yellow,
+            Color::Yellow,
             Modifier::empty(),
         )
     }
 
     pub fn error(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.error, Color::Red),
-            Rgb16(LIGHT_TOKENS.error, Color::Red),
+        self.fg_style(
+            |t| t.error,
+            Color::Red,
+            Color::Red,
+            Color::Red,
             Modifier::BOLD,
         )
     }
@@ -593,13 +742,12 @@ impl Theme {
         if self.is_mono() {
             return Style::default().add_modifier(Modifier::BOLD);
         }
-        let bg = self.bg(
-            Rgb16(DARK_TOKENS.chip_bg, Color::Reset),
-            Rgb16(LIGHT_TOKENS.chip_bg, Color::Reset),
-        );
-        let fg = self.fg(
-            Rgb16(DARK_TOKENS.accent, Color::Magenta),
-            Rgb16(LIGHT_TOKENS.accent, Color::Blue),
+        let bg = self.bg_style(|t| t.chip_bg, Color::Reset, Color::Reset, Color::Reset);
+        let fg = self.fg_style(
+            |t| t.accent,
+            Color::Magenta,
+            Color::Blue,
+            Color::Yellow,
             Modifier::empty(),
         );
         Self::combine(bg, fg)
@@ -609,13 +757,12 @@ impl Theme {
         if self.is_mono() {
             return Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD);
         }
-        let bg = self.bg(
-            Rgb16(DARK_TOKENS.badge_bg, Color::Magenta),
-            Rgb16(LIGHT_TOKENS.badge_bg, Color::Blue),
-        );
-        let fg = self.fg(
-            Rgb16(DARK_TOKENS.badge_fg, Color::Black),
-            Rgb16(LIGHT_TOKENS.badge_fg, Color::White),
+        let bg = self.bg_style(|t| t.badge_bg, Color::Magenta, Color::Blue, Color::Yellow);
+        let fg = self.fg_style(
+            |t| t.badge_fg,
+            Color::Black,
+            Color::White,
+            Color::Black,
             Modifier::BOLD,
         );
         Self::combine(bg, fg)
@@ -626,11 +773,65 @@ impl Theme {
     }
 
     pub fn progress_rest(&self) -> Style {
-        self.fg(
-            Rgb16(DARK_TOKENS.progress_rest, Color::DarkGray),
-            Rgb16(LIGHT_TOKENS.progress_rest, Color::Gray),
+        self.fg_style(
+            |t| t.progress_rest,
+            Color::DarkGray,
+            Color::Gray,
+            Color::Gray,
             Modifier::DIM,
         )
+    }
+
+    /// Knob drawn at the current position of the detail-page progress bar.
+    pub fn progress_knob(&self) -> Style {
+        self.accent_bold()
+    }
+
+    /// Focused text input: ground fill + accent foreground so the focus ring
+    /// is visible even without colour capability (ground falls back to
+    /// reverse video / mono modifiers).
+    pub fn input_focused(&self) -> Style {
+        if self.is_mono() {
+            return Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD);
+        }
+        Self::combine(self.ground(true), self.accent_bold())
+    }
+
+    /// Background band for the persistent now-playing deck.
+    pub fn deck(&self) -> Style {
+        self.panel_alt()
+    }
+
+    /// Scrollbar track and thumb tokens (subtle track, accent thumb).
+    pub fn scrollbar_track(&self) -> Style {
+        self.progress_rest()
+    }
+
+    pub fn scrollbar_thumb(&self) -> Style {
+        self.accent()
+    }
+
+    /// Spectrum visualiser intensity tiers (low / mid / high peaks).
+    pub fn spectrum_low(&self) -> Style {
+        self.subtle()
+    }
+
+    pub fn spectrum_mid(&self) -> Style {
+        self.accent()
+    }
+
+    pub fn spectrum_high(&self) -> Style {
+        self.playing()
+    }
+
+    /// Artwork card frame (vinyl/disc illustration on the detail page).
+    pub fn artwork(&self) -> Style {
+        self.accent_bold()
+    }
+
+    /// Secondary artwork grooves.
+    pub fn artwork_groove(&self) -> Style {
+        self.muted()
     }
 
     pub fn lyric_current(&self) -> Style {
@@ -653,12 +854,18 @@ impl Theme {
         if self.is_mono() || self.capability == Capability::Ansi16 {
             return Style::default().add_modifier(Modifier::REVERSED | Modifier::BOLD);
         }
-        let rgb = if self.palette == Palette::Light {
-            LIGHT_TOKENS.row_focus_bg
-        } else {
-            DARK_TOKENS.row_focus_bg
-        };
+        let rgb = self.tokens().row_focus_bg;
         Style::default().bg(self.fg_color(rgb, Color::Blue, Color::Blue))
+    }
+
+    /// Subtle alternating row background for dense tables (zebra stripes).
+    /// Degrades to no background in 16-colour / mono terminals.
+    pub fn row_alt(&self) -> Style {
+        if self.is_mono() || self.capability == Capability::Ansi16 {
+            return Style::default();
+        }
+        let rgb = self.tokens().panel_alt;
+        Style::default().bg(self.fg_color(rgb, Color::DarkGray, Color::Gray))
     }
 
     /// Ground fill for text fields / boxes (Miyu `panel()` / `row_dim()`).
@@ -670,17 +877,8 @@ impl Theme {
                 Style::default()
             };
         }
-        let rgb = if focused {
-            if self.palette == Palette::Light {
-                LIGHT_TOKENS.row_dim_bg
-            } else {
-                DARK_TOKENS.row_dim_bg
-            }
-        } else if self.palette == Palette::Light {
-            LIGHT_TOKENS.panel_alt
-        } else {
-            DARK_TOKENS.panel_alt
-        };
+        let t = self.tokens();
+        let rgb = if focused { t.row_dim_bg } else { t.panel_alt };
         Style::default().bg(self.fg_color(rgb, Color::DarkGray, Color::Gray))
     }
 
@@ -688,11 +886,7 @@ impl Theme {
         if self.is_mono() || self.capability == Capability::Ansi16 {
             return Style::default().add_modifier(Modifier::REVERSED);
         }
-        let rgb = if self.palette == Palette::Light {
-            LIGHT_TOKENS.shade
-        } else {
-            DARK_TOKENS.shade
-        };
+        let rgb = self.tokens().shade;
         Style::default().bg(self.fg_color(rgb, Color::DarkGray, Color::Gray))
     }
 
@@ -859,9 +1053,6 @@ impl Oobe<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Rgb16((u8, u8, u8), Color);
-
 /// Convert truecolor RGB to the nearest xterm 256-colour index (6×6×6 cube or
 /// the 24-step gray ramp).
 pub fn ansi256(rgb: (u8, u8, u8)) -> Color {
@@ -990,8 +1181,8 @@ mod tests {
     #[test]
     fn theme_maps_tokens_for_each_capability_chain() {
         let tc = Theme::with_capability(Palette::Dark, Capability::TrueColor);
-        assert!(matches!(tc.text().fg, Some(Color::Rgb(230, 234, 242))));
-        assert!(matches!(tc.panel().bg, Some(Color::Rgb(17, 20, 28))));
+        assert!(matches!(tc.text().fg, Some(Color::Rgb(226, 240, 240))));
+        assert!(matches!(tc.panel().bg, Some(Color::Rgb(13, 22, 26))));
 
         let c256 = Theme::with_capability(Palette::Dark, Capability::Ansi256);
         assert!(matches!(c256.text().fg, Some(Color::Indexed(_))));
@@ -1152,7 +1343,11 @@ mod tests {
 
     #[test]
     fn contrast_ratios_meet_wcag_thresholds_in_both_palettes() {
-        for (name, t) in [("dark", DARK_TOKENS), ("light", LIGHT_TOKENS)] {
+        for (name, t) in [
+            ("dark", DARK_TOKENS),
+            ("light", LIGHT_TOKENS),
+            ("contrast", CONTRAST_TOKENS),
+        ] {
             let checks = [
                 ("text/background", t.text, t.bg, 4.5),
                 ("text/panel", t.text, t.panel, 4.5),
@@ -1183,6 +1378,60 @@ mod tests {
                     "{name} {label}: contrast {ratio:.2} < {minimum}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn contrast_palette_names_maps_and_meets_aaa_body_contrast() {
+        assert_eq!(Palette::from_name("contrast"), Palette::Contrast);
+        assert_eq!(Palette::from_name(" high-contrast "), Palette::Contrast);
+        assert_eq!(Palette::Contrast.name(), "contrast");
+        let t = CONTRAST_TOKENS;
+        for (label, fg) in [
+            ("text", t.text),
+            ("strong", t.strong),
+            ("muted", t.muted),
+            ("subtle", t.subtle),
+            ("accent", t.accent),
+            ("playing", t.playing),
+            ("error", t.error),
+        ] {
+            assert!(
+                contrast_ratio(fg, t.bg) >= 7.0,
+                "contrast {label}/bg below AAA: {:.2}",
+                contrast_ratio(fg, t.bg)
+            );
+            assert!(
+                contrast_ratio(fg, t.panel) >= 7.0,
+                "contrast {label}/panel below AAA: {:.2}",
+                contrast_ratio(fg, t.panel)
+            );
+        }
+        assert!(contrast_ratio(t.selected_fg, t.highlight_bg) >= 4.5);
+        assert!(contrast_ratio(t.border, t.panel) >= 7.0);
+        let theme = Theme::with_capability(Palette::Contrast, Capability::TrueColor);
+        assert_eq!(theme.text().fg, Some(Color::Rgb(255, 255, 255)));
+        assert_eq!(theme.accent().fg, Some(Color::Rgb(255, 221, 0)));
+        let c16 = Theme::with_capability(Palette::Contrast, Capability::Ansi16);
+        assert_eq!(c16.text().fg, Some(Color::White));
+        assert_eq!(c16.accent().fg, Some(Color::Yellow));
+        assert!(c16.selected().bg.is_some());
+        let mono = Theme::with_capability(Palette::Contrast, Capability::Mono);
+        assert_eq!(mono.text().fg, None);
+        assert_eq!(mono.background().bg, None);
+    }
+
+    #[test]
+    fn focus_tokens_are_visible_in_every_palette_and_capability() {
+        for palette in [Palette::Dark, Palette::Light, Palette::Contrast] {
+            let theme = Theme::with_capability(palette, Capability::TrueColor);
+            assert_ne!(
+                theme.focus_border().fg,
+                theme.border().fg,
+                "focus border must differ from inactive border for {palette:?}"
+            );
+            assert_ne!(theme.focus_title().fg, theme.muted().fg);
+            assert!(!theme.focus_glyph().is_empty());
         }
     }
 }

@@ -18,7 +18,7 @@ contents:
   - src: docs/CONFIG.md
     dst: /usr/share/doc/zmuse/CONFIG.md
 
-# 与 PKGBUILD 的 depends 对齐；0.2 只需要 ALSA 运行库（无 mpv / node 依赖）
+# 与 PKGBUILD 的 depends 对齐；0.3 只需要 ALSA 运行库（无 mpv / node 依赖）
 overrides:
   deb:
     depends:

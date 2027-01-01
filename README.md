@@ -1,4 +1,4 @@
-# zmuse 0.2（rewrite-from-scratch 分支）
+# zmuse 0.3（本地曲库重写）
 
 低占用、音质优先的 **本地曲库** Hi-Fi 音乐播放器：一个 Rust 单进程可执行文件，
 终端界面（ratatui）+ 音频直出（symphonia 解码 → ALSA S32_LE），没有 mpv、没有 node、不联网。
@@ -16,7 +16,12 @@
 - 同目录 `.lrc` 歌词（自动滚动高亮）、逐包峰值波形、进度/位置（扣除 ALSA 排队延迟）
 - 音量、快退/快进（±5 秒）、设置持久化到 `~/.config/zmuse/config.toml`
 - 控制 socket + CLI（`zmuse status / play / pause / volume ...`），TUI 与 `zmuse daemon` 同一套状态机
-- 主题：`dark` / `light` / `mono`
+- 主题：`dark` / `light` / `contrast`（高对比）/ `mono`；全部走语义 token，自动按 TrueColor → 256 → 16 → Mono 降级
+- 统一 UI 框架（v6 雾青风格）：布局原语（`src/ui/layout.rs`）+ 组件库（`src/ui/components/`，含 `spectrum` 镜像均衡器、`now_pane` 宽屏播放/歌词侧栏）+ 焦点模型（`src/ui/focus.rs`）+ 光标锚定滚动/虚拟化（`src/ui/scroll.rs`），调研借鉴见 [`docs/TUI_RESEARCH.md`](docs/TUI_RESEARCH.md)，新页面只声明结构并复用组件（见 [`docs/UI_FRAMEWORK.md`](docs/UI_FRAMEWORK.md)）
+- 常驻播放上下文：窄屏（<120 列）顶部 2 行 deck；宽屏（≥120 列）右侧 42 列「正在播放」侧栏（曲目信息 + 镜像频谱 + 进度 + 控制 + 同步歌词），浏览曲库时也随时可见；详情页自动吸收播放区，每页只有一条进度条
+- 播放详情页：Folia 风格沉浸布局（雾青/暖金配色、封面卡、全宽镜像均衡器频谱、居中同步歌词）
+- 列表：斑马纹、溢出比例滚动条、选中行 `▎` 与正在播放行 `▶` 双标记；`Esc`/`/`/help 等行为不变
+- 播放详情页：Folia 风格信息层次（专辑封面卡、标题/艺人/专辑、音质与收藏标签、波形、带旋钮进度条、歌词），宽屏双栏、窄屏单栏自适应
 
 ### 资源占用与音质的设计
 
@@ -40,7 +45,7 @@ cargo build --release          # 产物 target/release/zmuse
 ./run.sh [音乐目录]            # 源码更新时自动增量构建再启动
 ./scripts/install.sh           # 推荐：构建 release、幂等安装 ~/.local/bin/zmuse 与桌面入口并自检
 ./install.sh                   # 开发机快捷安装：装指向本仓库 run.sh 的启动器
-cargo test                     # 188 项测试：状态机、键位契约、Miyu 风格向导、四档色彩降级、脚本化流程
+cargo test                     # 206 项测试：状态机、键位契约、UI 框架契约、快照矩阵、向导、四档色彩降级、脚本化流程
 cargo test --test scripted_flow -- --nocapture   # 打印一段完整会话的真实渲染画面
 ```
 
@@ -51,7 +56,7 @@ cargo test --test scripted_flow -- --nocapture   # 打印一段完整会话的�
 
 统一导航语汇（所有面板一致）：
 
-- `j/k` 或 `↑/↓` 移动，`PgUp/PgDn` 翻页，`g/G`（`Home/End`）首尾；列表滚动保留 3 行边距（scrolloff，光标不会贴到底边才滚）
+- `j/k` 或 `↑/↓` 移动，`PgUp/PgDn` 翻页，`g/G`（`Home/End`）首尾；鼠标滚轮与 `↑/↓` 同义；列表采用光标锚定 + 3 行 scrolloff 边距 + 视口虚拟化（只渲染可见行）
 - `Enter` 确认，`Esc` 返回（先清过滤，再回上一级），`Tab/Shift-Tab` 或 `1–7` 切面板
 - `/` 进入搜索模式（列表实时过滤；搜索框里 `q`、空格、`n` 等都是文字，不会触发快捷键）
 - `Space` 播放/暂停，`n/p` 切歌，`←/→` 快退/快进 5 秒（设置页里改为调整设置项）
@@ -79,6 +84,20 @@ zmuse repeat off|all|one
 zmuse quit
 ```
 
+## 界面框架（src/ui/）
+
+```
+theme.rs        语义化 token（颜色、间距、度量、焦点环）与四套主题 × 四档色彩降级
+layout.rs       布局原语：shell / vstack / hstack / centered / modal / detail / breakpoints
+scroll.rs       光标锚定滚动模型：Viewport、window_with_scrolloff（虚拟化视口）
+focus.rs        全局焦点模型：每个 Mode 唯一焦点目标，焦点环由组件统一绘制
+components/     组件库：panel、list（虚拟化）、table、nav、input、dialog、progress、status_bar、empty、artwork
+views/          页面（tracks / collections / queue / settings / now_playing），只声明结构 + 组合组件
+render.rs       帧编排：顶部品牌/标签栏 + 主内容 + 3 行底部播放栏，答案全部来自 keymap/theme
+```
+
+规则：`src/ui/theme.rs` 之外不出现字面量颜色；视图用 `layout` 和组件，不手写列表窗口或坐标；新增页面默认复用组件与焦点环。
+
 ## 配置
 
 详见 [`docs/CONFIG.md`](docs/CONFIG.md)；插件设置扩展点见 [`docs/PLUGINS.md`](docs/PLUGINS.md)（仅规划，尚未实现插件运行时）。
@@ -91,7 +110,7 @@ music_dir = "/home/you/Music"
 volume = 70
 shuffle = false
 repeat = "off"        # "off" | "all" | "one"
-theme = "dark"        # "dark" | "light" | "mono"
+theme = "dark"        # "dark" | "light" | "contrast" | "mono"
 audio_device = "default"  # 或 "hw:CARD=DAC,DEV=0" 独占
 ```
 

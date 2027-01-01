@@ -625,8 +625,104 @@ pub fn truncate_to_width(text: &str, max_width: usize) -> String {
     out
 }
 
+/// Priority of a binding in the compact footer hint row. `None` keeps the
+/// binding documented in the help panel only; lower ranks are shown first.
+/// The footer stays short on purpose: context-critical keys only, with the
+/// full list one `?` away (help is still generated from every binding).
+fn hint_rank(mode: Mode, screen: Screen, action: &Action) -> Option<u8> {
+    use Action::*;
+    match mode {
+        Mode::Search => match action {
+            InputCommit => Some(0),    // Enter 确认
+            InputCancel => Some(1),    // Esc 取消
+            InputBackspace => Some(2), // Backspace 删除
+            MoveDown | MoveUp => Some(3),
+            PageDown | PageUp => Some(4),
+            _ => None,
+        },
+        Mode::Edit => match action {
+            InputCommit => Some(0), // Enter 保存
+            InputCancel => Some(1), // Esc 取消
+            InputBackspace => Some(2),
+            _ => None,
+        },
+        Mode::Help => match action {
+            CloseHelp => Some(0),
+            HelpScroll(_) => Some(1),
+            Top => Some(2),
+            _ => None,
+        },
+        Mode::Onboarding => match action {
+            Confirm => Some(0),
+            Back => Some(1),
+            AdjustSetting(_) => Some(2),
+            MoveDown | MoveUp => Some(3),
+            _ => None,
+        },
+        Mode::Normal => match screen {
+            Screen::Settings => match action {
+                AdjustSetting(_) => Some(0), // ←/→ 调整
+                InputCommit => Some(1),      // e 编辑
+                Confirm => Some(2),          // Enter 调整/切换
+                Back => Some(3),
+                ToggleHelp => Some(4),
+                _ => None,
+            },
+            Screen::Queue => match action {
+                RemoveFromQueue => Some(0),
+                ClearQueue => Some(1),
+                Confirm => Some(2),
+                TogglePlay => Some(3),
+                Back => Some(4),
+                ToggleHelp => Some(5),
+                _ => None,
+            },
+            Screen::NowPlaying => match action {
+                TogglePlay => Some(0),
+                SeekRelative(_) => Some(1),
+                ToggleFavorite => Some(2),
+                Back => Some(3),
+                ToggleHelp => Some(4),
+                _ => None,
+            },
+            Screen::Songs | Screen::AlbumTracks | Screen::ArtistTracks | Screen::Favorites => {
+                match action {
+                    AddToQueue => Some(0),
+                    ToggleFavorite => Some(1),
+                    Confirm => Some(2),
+                    TogglePlay => Some(3),
+                    OpenSearch => Some(4),
+                    ToggleHelp => Some(5),
+                    _ => None,
+                }
+            }
+            _ => match action {
+                Confirm => Some(0),
+                TogglePlay => Some(1),
+                OpenSearch => Some(2),
+                ToggleHelp => Some(3),
+                Back => Some(4),
+                _ => None,
+            },
+        },
+    }
+}
+
+/// Maximum number of hints per mode; context-critical bindings are ranked in
+/// `hint_rank`, and anything beyond the cap stays discoverable via `?`.
+fn hint_cap(mode: Mode) -> usize {
+    match mode {
+        Mode::Normal => 6,
+        Mode::Search => 4,
+        Mode::Edit => 3,
+        Mode::Help => 3,
+        Mode::Onboarding => 3,
+    }
+}
+
 /// Bottom hint row, generated from the binding table for the current
-/// mode + screen and trimmed by display width.
+/// mode + screen: compact (ranked context-critical keys only) and trimmed by
+/// display width. The help panel still lists every binding.
 pub fn hints(mode: Mode, screen: Screen, max_width: usize) -> String {
     let mut parts: Vec<String> = Vec::new();
     if mode == Mode::Search {
@@ -636,14 +732,21 @@ pub fn hints(mode: Mode, screen: Screen, max_width: usize) -> String {
     } else if mode == Mode::Onboarding {
         parts.push("文本步骤直接输入".into());
     }
-    for binding in effective_bindings(mode, screen) {
-        if binding.short.is_empty() {
+    let mut ranked: Vec<(u8, usize, &'static str)> = effective_bindings(mode, screen)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, binding)| !binding.short.is_empty())
+        .filter_map(|(index, binding)| {
+            hint_rank(mode, screen, &binding.action).map(|rank| (rank, index, binding.short))
+        })
+        .collect();
+    ranked.sort_by_key(|(rank, index, _)| (*rank, *index));
+    ranked.truncate(hint_cap(mode));
+    for (_, _, short) in ranked {
+        if parts.iter().any(|part| part == short) {
             continue;
         }
-        if parts.iter().any(|part| part == binding.short) {
-            continue;
-        }
-        parts.push(binding.short.to_string());
+        parts.push(short.to_string());
     }
     truncate_to_width(&parts.join(" · "), max_width)
 }
@@ -921,6 +1024,54 @@ mod tests {
         assert!(
             !line.contains("快退"),
             "seek hint must be overridden on Settings: {line}"
+        );
+    }
+
+    #[test]
+    fn hints_are_concise_ranked_context_keys() {
+        // Track lists: at most 6 key hints, all essential ones present, and
+        // the row fits an 80-column terminal without an ellipsis.
+        let songs = hints(Mode::Normal, Screen::Songs, 400);
+        assert!(songs.split(" · ").count() <= 6, "too many hints: {songs}");
+        for needed in ["a 入队", "f 收藏", "Space 播放/暂停", "/ 搜索", "? 帮助"] {
+            assert!(songs.contains(needed), "missing {needed}: {songs}");
+        }
+        let at80 = hints(Mode::Normal, Screen::Songs, 79);
+        assert!(
+            at80.width() <= 79 && !at80.contains('…'),
+            "hints clipped: {at80}"
+        );
+
+        // Settings keeps only adjust/edit/confirm/back/help.
+        let settings = hints(Mode::Normal, Screen::Settings, 400);
+        assert!(settings.split(" · ").count() <= 5, "too many: {settings}");
+        assert!(
+            settings.contains("←/→ 调整")
+                && settings.contains("e 编辑")
+                && settings.contains("Enter")
+        );
+
+        // Search keeps the typing rule plus four keys.
+        let search = hints(Mode::Search, Screen::Songs, 400);
+        assert!(search.starts_with("字符 输入搜索词"));
+        assert!(search.split(" · ").count() <= 5, "too many: {search}");
+        assert!(search.contains("Enter 确认") && search.contains("Esc 取消"));
+
+        // Onboarding never grows beyond the rule + 3 keys.
+        let onboarding = hints(Mode::Onboarding, Screen::Songs, 400);
+        assert!(
+            onboarding.split(" · ").count() <= 4,
+            "too many: {onboarding}"
+        );
+        assert!(onboarding.contains("Enter 继续"));
+
+        // Queue / NowPlaying stay compact too.
+        assert!(hints(Mode::Normal, Screen::Queue, 400).split(" · ").count() <= 6);
+        assert!(
+            hints(Mode::Normal, Screen::NowPlaying, 400)
+                .split(" · ")
+                .count()
+                <= 5
         );
     }
 

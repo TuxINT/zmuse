@@ -380,56 +380,121 @@ impl AppState {
             .collect()
     }
 
-    fn album_track_indices(&self) -> Vec<usize> {
-        let needle = self.needle();
-        let Some(view) = &self.album_view else {
-            return Vec::new();
-        };
-        self.tracks
-            .iter()
-            .enumerate()
-            .filter(|(_, track)| &track.album_key() == view && self.track_matches(track, &needle))
-            .map(|(index, _)| index)
-            .collect()
-    }
-
-    fn artist_track_indices(&self) -> Vec<usize> {
-        let needle = self.needle();
-        let Some(view) = &self.artist_view else {
-            return Vec::new();
-        };
-        self.tracks
-            .iter()
-            .enumerate()
-            .filter(|(_, track)| {
-                track.artist_display() == view && self.track_matches(track, &needle)
-            })
-            .map(|(index, _)| index)
-            .collect()
-    }
-
-    fn favorite_indices(&self) -> Vec<usize> {
-        let needle = self.needle();
-        self.tracks
-            .iter()
-            .enumerate()
-            .filter(|(_, track)| {
-                self.favorites.contains(&Self::favorite_key(track))
-                    && self.track_matches(track, &needle)
-            })
-            .map(|(index, _)| index)
-            .collect()
-    }
-
     /// Track indices currently visible on a track-list screen (with query and
     /// drill-down context applied). Empty on non-track-list screens.
     pub fn visible_track_indices(&self) -> Vec<usize> {
         match self.screen {
-            Screen::Songs => self.filtered_indices(),
-            Screen::AlbumTracks => self.album_track_indices(),
-            Screen::ArtistTracks => self.artist_track_indices(),
-            Screen::Favorites => self.favorite_indices(),
+            Screen::Songs | Screen::AlbumTracks | Screen::ArtistTracks | Screen::Favorites => {
+                self.visible_track_page(0, usize::MAX)
+            }
             Screen::Queue => self.queue.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Number of visible entries on a track-list screen. O(n) scan with no
+    /// allocation; used by the virtualized renderer and by list navigation.
+    pub fn visible_track_count(&self) -> usize {
+        let needle = self.needle();
+        match self.screen {
+            Screen::Songs => self
+                .tracks
+                .iter()
+                .filter(|track| self.track_matches(track, &needle))
+                .count(),
+            Screen::AlbumTracks => match &self.album_view {
+                Some(view) => self
+                    .tracks
+                    .iter()
+                    .filter(|track| {
+                        &track.album_key() == view && self.track_matches(track, &needle)
+                    })
+                    .count(),
+                None => 0,
+            },
+            Screen::ArtistTracks => match &self.artist_view {
+                Some(view) => self
+                    .tracks
+                    .iter()
+                    .filter(|track| {
+                        &track.artist_display() == view && self.track_matches(track, &needle)
+                    })
+                    .count(),
+                None => 0,
+            },
+            Screen::Favorites => self
+                .tracks
+                .iter()
+                .filter(|track| {
+                    self.favorites.contains(&Self::favorite_key(track))
+                        && self.track_matches(track, &needle)
+                })
+                .count(),
+            Screen::Queue => self.queue.len(),
+            _ => 0,
+        }
+    }
+
+    /// Only the visible page `top..top + count` of the current track list.
+    /// This is the virtualized access path: it walks the library once but
+    /// allocates at most `count` indices (the viewport height), never the full
+    /// list, so rendering a 100_000-track library stays cheap.
+    pub fn visible_track_page(&self, top: usize, count: usize) -> Vec<usize> {
+        if count == 0 {
+            return Vec::new();
+        }
+        let needle = self.needle();
+        match self.screen {
+            Screen::Queue => self.queue.iter().skip(top).take(count).copied().collect(),
+            Screen::Songs => self
+                .tracks
+                .iter()
+                .enumerate()
+                .filter(|(_, track)| self.track_matches(track, &needle))
+                .map(|(index, _)| index)
+                .skip(top)
+                .take(count)
+                .collect(),
+            Screen::AlbumTracks => match &self.album_view {
+                Some(view) => self
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, track)| {
+                        &track.album_key() == view && self.track_matches(track, &needle)
+                    })
+                    .map(|(index, _)| index)
+                    .skip(top)
+                    .take(count)
+                    .collect(),
+                None => Vec::new(),
+            },
+            Screen::ArtistTracks => match &self.artist_view {
+                Some(view) => self
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, track)| {
+                        &track.artist_display() == view && self.track_matches(track, &needle)
+                    })
+                    .map(|(index, _)| index)
+                    .skip(top)
+                    .take(count)
+                    .collect(),
+                None => Vec::new(),
+            },
+            Screen::Favorites => self
+                .tracks
+                .iter()
+                .enumerate()
+                .filter(|(_, track)| {
+                    self.favorites.contains(&Self::favorite_key(track))
+                        && self.track_matches(track, &needle)
+                })
+                .map(|(index, _)| index)
+                .skip(top)
+                .take(count)
+                .collect(),
             _ => Vec::new(),
         }
     }
@@ -440,7 +505,7 @@ impl AppState {
             | Screen::AlbumTracks
             | Screen::ArtistTracks
             | Screen::Favorites
-            | Screen::Queue => self.visible_track_indices().len(),
+            | Screen::Queue => self.visible_track_count(),
             Screen::Albums => self.album_rows().len(),
             Screen::Artists => self.artist_rows().len(),
             Screen::Settings => self.settings_registry.len(),
@@ -710,5 +775,41 @@ pub mod tests {
         assert_eq!(state.theme_name(), "dark");
         state.settings.theme = "MONO".into();
         assert_eq!(state.theme_name(), "mono");
+    }
+
+    #[test]
+    fn virtual_track_page_matches_full_visible_indices() {
+        let mut state = state_with_tracks();
+        // A larger list to exercise paging beyond the viewport.
+        for index in 0..200 {
+            state.tracks.push(track(
+                &format!("extra {index}"),
+                "周杰伦",
+                &format!("专辑 {}", index % 7),
+                "",
+            ));
+        }
+        for (screen, query) in [
+            (Screen::Songs, ""),
+            (Screen::Songs, "周杰伦"),
+            (Screen::Favorites, ""),
+        ] {
+            state.screen = screen;
+            state.query = query.into();
+            state.favorites = state
+                .tracks
+                .iter()
+                .step_by(3)
+                .map(AppState::favorite_key)
+                .collect();
+            let full = state.visible_track_indices();
+            assert_eq!(state.visible_track_count(), full.len());
+            for (top, count) in [(0usize, 7usize), (5, 10), (full.len(), 5), (3, 0)] {
+                let page = state.visible_track_page(top, count);
+                let expected: Vec<usize> = full.iter().skip(top).take(count).copied().collect();
+                assert_eq!(page, expected, "top={top} count={count}");
+                assert!(page.len() <= count, "virtual page must stay small");
+            }
+        }
     }
 }

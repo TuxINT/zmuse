@@ -18,7 +18,7 @@
 | 标题/副标题 | 粗体标题 + dim 副标题（换行） | `heading()`：`strong` 标题 + `muted` 自动换行（CJK 逐字、ASCII 词不拆） |
 | 焦点行 | `❯ ` 指针 + 整行 `row_bg` 背景 | `row_line()`：`pointer()` + `row_focus()`；16 色/Mono 退化为反白粗体 |
 | 文本输入框 | 地面填充（focused `row_dim_bg`/非焦点 `panel_bg`）+ caret | `ground(true)` + `MARKS.caret="▏"`，长路径保留尾部，`❯` 指针行 |
-| 选项/开关行 | pointer + label + value chip | 播放页 `❯ 随机播放/循环模式` + 右对齐值 chip；外观页 `dark/light/mono` 带说明选项行 |
+| 选项/开关行 | pointer + label + value chip | 播放页 `❯ 随机播放/循环模式` + 右对齐值 chip；外观页 `dark/light/contrast/mono` 带说明选项行 |
 | 错误提示 | red/dim 注记 | `⚠ {error}`，`Oobe::error()`（`#f7768e` 粗体），并随卡片高度扩展避免裁切 |
 | 底部提示 | 居中淡色操作提示 | 由 `keymap::hints(Mode::Onboarding, …)` 生成，居中 `faint`，禁止手写键位文案 |
 | 配色 token | Tokyo Night：bg `#1a1b26`, panel `#24283b`, text `#c0caf5`, accent `#7aa2f7`, picked `#bb9af7`, error `#f7768e`, good `#9ece6a` | `OOBE_DARK` / `OOBE_LIGHT`；`row_focus_bg`、`row_dim_bg` 经过 WCAG 调整（深色 `#30427c`，正文/焦点 ≥4.5:1） |

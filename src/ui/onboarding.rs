@@ -7,9 +7,7 @@
 //! All colours/marks/metrics come from `theme.rs`; there are no literal
 //! colours or hand-written key hints in this file.
 
-use super::theme::{
-    Oobe, Theme, MARKS, OOBE_CONTENT_WIDTH, OOBE_FIGURE_MIN_WIDTH, OOBE_MAX_HEIGHT,
-};
+use super::theme::{Oobe, Theme, MARKS, OOBE_FIGURE_MIN_WIDTH, OOBE_MAX_HEIGHT};
 use crate::interaction::{
     keymap,
     onboarding::{OnboardingState, OnboardingStep},
@@ -107,15 +105,14 @@ pub fn render_onboarding(frame: &mut Frame, area: Rect, state: &AppState, theme:
     let figure_w = 14u16;
     let gap = 4u16;
     let show_figure = area.width >= OOBE_FIGURE_MIN_WIDTH && body.height >= 9;
-    let outer_w = (OOBE_CONTENT_WIDTH + 2)
-        .min(area.width.saturating_sub(4))
-        .max(20);
-    let group_w = outer_w + if show_figure { figure_w + gap } else { 0 };
-    let group_x = area.x + area.width.saturating_sub(group_w) / 2;
-    let content_x = if show_figure {
-        group_x + figure_w + gap
+    // Declarative stage layout: centred group (optional figure + content
+    // card), then the card hugs its content and centres vertically.
+    let card_column = super::layout::oobe_card(area, show_figure, figure_w, gap);
+    let outer_w = card_column.width;
+    let group_x = if show_figure {
+        card_column.x - figure_w - gap
     } else {
-        group_x
+        card_column.x
     };
     let figure_rect = Rect::new(group_x, body.y, figure_w, body.height);
 
@@ -125,8 +122,11 @@ pub fn render_onboarding(frame: &mut Frame, area: Rect, state: &AppState, theme:
     let lines = content_lines(state, onboarding, text_w, theme);
     let needed_h = (lines.len() as u16 + 4).max(8);
     let card_h = needed_h.min(body.height).min(OOBE_MAX_HEIGHT.max(8));
-    let card_y = body.y + body.height.saturating_sub(card_h) / 2;
-    let card_area = Rect::new(content_x, card_y, outer_w, card_h);
+    let card_area = super::layout::centered(
+        Rect::new(card_column.x, body.y, outer_w, body.height),
+        outer_w,
+        card_h,
+    );
 
     // Sparse Miyu-style stars in the background, never under/adjacent to the
     // card, figure, progress or hint lines.

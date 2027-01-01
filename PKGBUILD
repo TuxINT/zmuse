@@ -1,25 +1,24 @@
 # Maintainer: yuanjing <yuanjing@yuanjing.art>
 pkgname=zmuse
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
-# 0.2 是本地曲库播放器重写；旧的 zmusic 仍由 replaces/conflicts 自动替换。
+# 0.3 是本地曲库播放器 + TUI v6（雾青主题/宽屏播放侧栏/镜像频谱）；旧的 zmusic 仍由 replaces/conflicts 自动替换。
 replaces=('zmusic')
 conflicts=('zmusic')
 pkgdesc="Low-footprint local Hi-Fi music player for Linux (Rust / ratatui TUI / ALSA)"
 arch=('x86_64' 'aarch64')
 install=zmuse.install
-# 仓库路径暂时仍是 personal/zmusic（与 GitHub 仓库名一致），发版前按实际路径调整。
-url="https://git.tuxai.org/personal/zmusic"
+# 主仓库：内网 GitLab TuxINT/zmuse；GitHub TuxINT/zmuse 仅作只读镜像。
+url="http://10.42.0.45:8929/TuxINT/zmuse"
 license=('GPL-3.0-only')
 depends=('gcc-libs' 'alsa-lib')
 makedepends=('cargo' 'rust' 'pkgconf')
 
-# 源码固定到 GitLab 上 0.2.0 干净历史的源码提交（v0.2.0 tag 的父提交）。
-# 发新版时把 _commit 换成已推送的 commit，并重算 sha256sums：
-#   curl -sSfL "$url/-/archive/$_commit/$_srcdir.tar.gz" | sha256sum
-# 归档顶层目录名是 <项目路径>-<commit>，项目路径是 zmusic，所以用 _srcdir。
+# 源码固定到 GitLab 上 0.3.0 的源码提交（tag v0.3.0 指向上层 PKGBUILD 固定提交）。
+# 归档顶层目录名是 <项目名>-<commit>（私有 GitLab 归档需带 PRIVATE-TOKEN 获取；
+# scripts/release.sh 用本地 git archive 等价替换，不依赖线上归档权限）。
 _commit=00066bd8466febf39a33ed6998f32f43b01e9913
-_srcdir="zmusic-$_commit"
+_srcdir="zmuse-$_commit"
 source=("$_srcdir.tar.gz::$url/-/archive/$_commit/$_srcdir.tar.gz")
 sha256sums=('d871dadca2db1ceea9a29881450bf2ff2c647d971bb5a5788ad5c13337af4edb')
 

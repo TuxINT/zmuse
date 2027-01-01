@@ -19,7 +19,7 @@
 | 音频 | 输出设备 | `audio_device` | `default` | 非空、≤64 字符、仅 `A-Za-z0-9 : _ - , = .` | 设置页 `e` 文本编辑；`default` 走系统（PipeWire/Pulse），`hw:CARD=...,DEV=0` 为独占 |
 | 播放 | 随机播放 | `shuffle` | 关 | 开 / 关；一轮内不重复 | `Enter` 切换，`←` 关 / `→` 开 |
 | 播放 | 循环模式 | `repeat` | `off` | `off` / `all` / `one`（关 / 全部循环 / 单曲循环） | `←/→` 或 `Enter` 循环切换 |
-| 外观 | 主题 | `theme` | `dark` | `dark` / `light` / `mono` | `←/→` 或 `Enter` 循环切换 |
+| 外观 | 主题 | `theme` | `dark` | `dark` / `light` / `contrast` / `mono` | `←/→` 或 `Enter` 循环切换 |
 
 配置文件示例：
 
