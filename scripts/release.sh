@@ -86,6 +86,8 @@ pkgrel=$pkgrel
 pkgdesc="Low-footprint local Hi-Fi music player for Linux (Rust / ratatui TUI / ALSA)"
 arch=('$ARCH')
 url="http://10.42.0.45:8929/TuxINT/zmuse"
+replaces=('zmusic')
+conflicts=('zmusic')
 license=('GPL-3.0-only')
 depends=('gcc-libs' 'alsa-lib')
 install=zmuse.install
@@ -110,7 +112,9 @@ EOF
     pkgsha="$(sha256sum "$pkg" | awk '{print $1}')"
     log "包：$pkg（$(stat -c%s "$pkg") 字节，sha256 $pkgsha）"
     bsdtar -tf "$pkg" | sed 's/^/  /' | head -20
-    pacman -Qip "$pkg" 2>/dev/null | sed -n '1,12p' || true
+    pacman -Qip "$pkg" | sed -n '1,14p'
+    pacman -Qip "$pkg" | grep -q 'Replaces.*zmusic' || die "包元数据缺少 Replaces: zmusic"
+    pacman -Qip "$pkg" | grep -q 'Conflicts With.*zmusic' || die "包元数据缺少 Conflicts: zmusic"
     {
         echo "PKG_PATH=$pkg"
         echo "PKG_SHA256=$pkgsha"
