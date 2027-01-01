@@ -51,3 +51,32 @@ curl -sS -X POST -H "PRIVATE-TOKEN: $(cat ~/.secrets/gitlab-agent.token)" \
 
 Release 正文包含：变更摘要、TUI v6 说明、安装方式（dito-repo `pacman -S zmuse` / 本机 `scripts/install.sh`）、
 包文件名 + sha256、db sha256、GPG 指纹、源码 / tag 链接。
+
+## 已知坑（2027-01-01 实测）
+
+- **Synology `scp` 写 `/tmp/...` 会报 `No such file or directory`**，即使目录已存在；`scripts/release.sh` 改用
+  `ssh "mkdir -p DIR && cat > DIR/file" < localfile` 流式上传。
+- **CF token 目前只有 DNS 权限，没有 Cache Purge 权限**（purge_cache 返回 HTTP 401）。
+  dito-repo 的 `db/files/sig/pub` 在 NAS nginx 已配置 `Cache-Control: no-store`（实测 `cf-cache-status: BYPASS/DYNAMIC`），
+  入库后公网立刻是新 db；脚本在 401 时只告警，并用「公网 db sha256 == NAS 刚生成的 DB_SHA256」做硬校验。
+  如果以后换了带 purge 权限的 token，脚本会自动 purge。
+- **预编译打包含 `replaces/conflicts`**：临时 PKGBUILD 必须与仓库 PKGBUILD 的 `replaces=('zmusic') conflicts=('zmusic')` 一致，
+  脚本在 `makepkg` 后用 `pacman -Qip` 断言这两项存在（否则旧 `zmusic` 不会被声明替换）。
+
+## 0.3.0 发布记录（2027-01-01）
+
+| 项 | 值 |
+|---|---|
+| 版本 | `0.3.0-1`（`zmuse`） |
+| 源码提交 | `3096583b050246fdc8066de40237fc06e214b6c3` |
+| 附注 tag `v0.3.0` | `1b6679a6ae671ad1593e46ea181bbc52454e302b`（PKGBUILD 固定到上面源码提交） |
+| 源码归档 sha256 | `02a1f1c873a25e68672c09af89cb5cb847c87c88db8a83a5399b7db89e6eed3c` |
+| homeserver 二进制 sha256 | `c86a106d6bdca961df28966872ff516d620c1808e9a9cfda7fdf8601b9d024b8` |
+| 包文件 | `zmuse-0.3.0-1-x86_64.pkg.tar.zst`（1,199,781 字节） |
+| 包 sha256 | `8b5f47d373fa1cc42c432f933216edfbc97edb650d8067f1821d3766d4aa35da` |
+| dito-repo db sha256 | `40c5cb371d58a0aec50a7c4b7f3c24deed2a068e8959f272d7b4526e67faba2a` |
+| 公网包 | <https://repo.dito.asia/x86_64/zmuse-0.3.0-1-x86_64.pkg.tar.zst> |
+| GPG | Dito Arch Repo `<repo@dito.local>`，`6469F0BEB079C3EDCC47947627FEDD0D74F7D714` |
+| GitLab Release | <http://10.42.0.45:8929/TuxINT/zmuse/-/releases/v0.3.0> |
+
+后续发版把版本号三处同步后，按本文件流程执行 `scripts/release.sh` 并用 API 建 release 即可。

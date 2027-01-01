@@ -5,6 +5,7 @@
 # 用法：scripts/release.sh [--prepare-only] [--publish-only] [--force] [--help]
 #   --prepare-only   只做 homeserver 编译 + 本机 makepkg 打包（不碰线上仓库）
 #   --publish-only   复用 out/last-build.env 里的包，只做 NAS 入库 + purge + 验证
+#   --verify-only    不碰 NAS，只做 CF purge 尝试 + 公网下载/验签/条目核对
 #   --force          允许覆盖仓库中已存在的同版本条目（一般应改 pkgrel/版本）
 #
 # 环境变量：ZMUSE_RELEASE_WORK（默认 ~/build/zmuse-release）
@@ -32,11 +33,13 @@ die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 PREPARE_ONLY=0
 PUBLISH_ONLY=0
+VERIFY_ONLY=0
 FORCE=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --prepare-only) PREPARE_ONLY=1 ;;
         --publish-only) PUBLISH_ONLY=1 ;;
+        --verify-only)  VERIFY_ONLY=1 ;;
         --force)        FORCE=1 ;;
         -h|--help)      sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "未知参数：$1" ;;
@@ -133,7 +136,6 @@ publish() {
     [ -f "$PKG_PATH" ] || die "包不存在：$PKG_PATH"
     [ "$(sha256sum "$PKG_PATH" | awk '{print $1}')" = "$PKG_SHA256" ] || die "包内容变更，sha 不匹配：$PKG_PATH"
     [ "$PKG_VERSION" = "$FULLVER" ] || die "PKGBUILD 版本 $FULLVER 与已打包版本 $PKG_VERSION 不一致"
-    local commit_short="${COMMIT:0:12}"
 
     step "4. NAS dito-repo 签名入库（容器 root，NAS release.sh --nas）"
     if "${SSH[@]}" "tar -tzf $NAS_REPO/$ARCH/$REPO_NAME.db.tar.gz | grep -qx 'zmuse-$FULLVER/'" 2>/dev/null; then
@@ -141,8 +143,9 @@ publish() {
         log "已存在同版本条目，--force 覆盖"
     fi
     local stage="/tmp/zmuse-release-stage-$$"
-    "${SSH[@]}" "mkdir -p '$stage'"
-    "${SCP[@]}" "$PKG_PATH" "$NAS_USER@$NAS_HOST:$stage/"
+    # Synology 的 scp 对 /tmp 绝对路径上传会报 No such file or directory，
+    # 改用 ssh stdin 流式写入（等价 cp）。
+    "${SSH[@]}" "mkdir -p '$stage' && cat > '$stage/$(basename "$PKG_PATH")'" < "$PKG_PATH"
     local nas_log="$WORK_DIR/out/nas-publish.log"
     "${SSH[@]}" "docker run --rm \
         -v $NAS_REPO:$NAS_REPO \
@@ -159,11 +162,16 @@ publish() {
     local db_sha
     db_sha="$(grep '^DB_SHA256=' "$nas_log" | cut -d= -f2)"
     log "NAS 入库完成：zmuse-$FULLVER，db sha256 $db_sha"
+    cf_purge
+    verify_public "$db_sha"
+}
 
+cf_purge() {
     step "5. Cloudflare purge（db/files/sig/pub + 新包）"
-    [ -r "$CF_TOKEN_FILE" ] || die "缺少 CF token：$CF_TOKEN_FILE"
-    python3 - "$CF_TOKEN_FILE" "$CF_ZONE" "$PUBLIC_BASE/$ARCH" "$REPO_NAME" "$PKGFILE" <<'PY'
-import json, sys, urllib.request
+    [ -r "$CF_TOKEN_FILE" ] || { log "缺少 CF token（$CF_TOKEN_FILE），跳过 purge"; return 0; }
+    local rc=0
+    python3 - "$CF_TOKEN_FILE" "$CF_ZONE" "$PUBLIC_BASE/$ARCH" "$REPO_NAME" "$PKGFILE" <<'PY' || rc=$?
+import json, sys, urllib.error, urllib.request
 tok_file, zone, base, name, pkg = sys.argv[1:6]
 token = open(tok_file).read().strip()
 files = [f"{base}/{name}{s}" for s in
@@ -175,17 +183,31 @@ req = urllib.request.Request(
     data=json.dumps({"files": files}).encode(),
     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
 )
-d = json.loads(urllib.request.urlopen(req, timeout=30).read())
+try:
+    d = json.loads(urllib.request.urlopen(req, timeout=30).read())
+except urllib.error.HTTPError as e:
+    print(f"  CF purge HTTP {e.code}（token 可能缺少 Cache Purge 权限）")
+    sys.exit(3)
+except Exception as e:
+    print(f"  CF purge 请求失败：{e}")
+    sys.exit(4)
 if not d.get("success"):
-    sys.exit(f"CF purge 失败：{d.get('errors')}")
+    print(f"  CF purge 失败：{d.get('errors')}")
+    sys.exit(4)
 print(f"  CF purge OK（success=True，{len(files)} 个 URL）")
 PY
+    if [ "$rc" -eq 3 ]; then
+        log "CF token 无 purge 权限；dito-repo 的 db/files/sig 已设 no-store，由公网核对确认是否已最新"
+    elif [ "$rc" -ne 0 ]; then
+        die "CF purge 调用失败（rc=$rc）"
+    fi
+}
 
+verify_public() {
+    local expected_db="${1:-}"
     step "6. 公网验证（下载 + 验签 + db 条目）"
     local vtmp
     vtmp="$(mktemp -d)"
-    # shellcheck disable=SC2064
-    trap "rm -rf '$vtmp'" EXIT
     chmod 700 "$vtmp"
     curl -fsS --max-time 60 -o "$vtmp/$PKGFILE" "$PUBLIC_BASE/$ARCH/$PKGFILE" || die "公网下载包失败"
     local pub_sha
@@ -202,31 +224,44 @@ PY
     curl -fsS --max-time 30 -o "$vtmp/db.sig" "$PUBLIC_BASE/$ARCH/$REPO_NAME.db.tar.gz.sig" || die "下载 db 签名失败"
     GNUPGHOME="$vtmp" gpg --batch --status-fd 1 --verify "$vtmp/db.sig" "$vtmp/db.tar.gz" 2>/dev/null \
         | grep -q '^\[GNUPG:\] VALIDSIG' || die "公网 db 验签失败"
+    local db_sha
+    db_sha="$(sha256sum "$vtmp/db.tar.gz" | awk '{print $1}')"
+    if [ -n "$expected_db" ] && [ "$db_sha" != "$expected_db" ]; then
+        rm -rf "$vtmp"
+        die "公网 db 仍是旧版本（sha $db_sha != NAS $expected_db）；需要 purge 或等待 CDN 生效"
+    fi
     tar -tzf "$vtmp/db.tar.gz" | grep -qx "zmuse-$FULLVER/" || die "公网 db 里没有 zmuse-$FULLVER"
     tar -xOzf "$vtmp/db.tar.gz" "zmuse-$FULLVER/desc" > "$vtmp/desc"
     grep -qx 'zmuse' <(sed -n '/^%NAME%$/{n;p}' "$vtmp/desc") || die "db desc 的 NAME 不是 zmuse"
     grep -qx "$FULLVER" <(sed -n '/^%VERSION%$/{n;p}' "$vtmp/desc") || die "db desc 的 VERSION 不是 $FULLVER"
     grep -qx "$PKGFILE" <(sed -n '/^%FILENAME%$/{n;p}' "$vtmp/desc") || die "db desc 的 FILENAME 不是 $PKGFILE"
-    log "公网 db 验签 + 条目 OK：zmuse $FULLVER"
+    log "公网 db 验签 + 条目 OK：zmuse $FULLVER（db sha256 $db_sha）"
     echo "  条目摘要："
     grep -E '^%(NAME|VERSION|FILENAME|REPLACES|CONFLICTS)%$' -A1 "$vtmp/desc" | tr '\n' ' ' | sed 's/^/    /'; echo
-    # 用 pacman 查询下载下来的包（非 root 本地查询）
-    pacman -Qip "$vtmp/$PKGFILE" 2>/dev/null | sed -n '1,8p' | sed 's/^/  /' || true
+    pacman -Qip "$vtmp/$PKGFILE" 2>/dev/null | sed -n '1,14p' | sed 's/^/  /' || true
 
     {
-        cat "$WORK_DIR/out/last-build.env"
+        echo "PKG_PATH=$PKG_PATH"
+        echo "PKG_SHA256=$PKG_SHA256"
+        echo "PKG_VERSION=$PKG_VERSION"
+        echo "BIN_SHA256=$BIN_SHA256"
+        echo "COMMIT=$COMMIT"
         echo "DB_SHA256=$db_sha"
         echo "PUBLIC_PKG=$PUBLIC_BASE/$ARCH/$PKGFILE"
         echo "GPG_KEY_ID=$GPG_KEY_ID"
         echo "VERSION=$FULLVER"
-        echo "COMMIT_SHORT=$commit_short"
     } > "$WORK_DIR/out/release.env"
+    rm -rf "$vtmp"
     step "发布完成"
     log "版本 $FULLVER  commit ${COMMIT:0:10}  包 sha256 $PKG_SHA256"
     log "公网：$PUBLIC_BASE/$ARCH/$PKGFILE"
 }
 
-if [ "$PUBLISH_ONLY" = 1 ]; then
+if [ "$VERIFY_ONLY" = 1 ]; then
+    . "$WORK_DIR/out/last-build.env"
+    cf_purge
+    verify_public ""
+elif [ "$PUBLISH_ONLY" = 1 ]; then
     publish
 elif [ "$PREPARE_ONLY" = 1 ]; then
     prepare
